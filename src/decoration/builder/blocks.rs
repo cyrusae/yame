@@ -67,12 +67,23 @@ pub(super) fn on_list_end(s: &mut BuildState) {
 
 #[mutants::skip] // Mutates DecorationMap via BuildState — no unit tests; all mutations TIMEOUT.
 pub(super) fn on_item_start(s: &mut BuildState, range: std::ops::Range<usize>) {
-    let (item_line, item_char) = byte_to_line_char(&s.line_starts, s.text, range.start);
+    // pulldown-cmark reports the start of a tab-indented first nested item at
+    // the preceding newline, which would attach the bullet span (and a huge
+    // continuation indent) to the previous line.  Skip forward to the real
+    // bullet: past the newline and any leading spaces/tabs.
+    let mut item_start = range.start;
+    if s.text.as_bytes().get(item_start) == Some(&b'\n') {
+        item_start += 1;
+        while matches!(s.text.as_bytes().get(item_start), Some(b' ' | b'\t')) {
+            item_start += 1;
+        }
+    }
+    let (item_line, item_char) = byte_to_line_char(&s.line_starts, s.text, item_start);
 
     let bullet_style = Style::default().fg(s.theme.accent);
     let bullet_end = if s.in_ordered_list {
         let line_bytes_start = s.line_starts[item_line];
-        let scan_start = range.start.saturating_sub(line_bytes_start);
+        let scan_start = item_start.saturating_sub(line_bytes_start);
         let line_text = &s.text[s.line_starts[item_line]..];
         line_text[scan_start..]
             .find(['.', ')'])
