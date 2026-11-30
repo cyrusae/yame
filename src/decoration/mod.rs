@@ -1232,6 +1232,27 @@ mod tests {
         );
     }
 
+    /// Regression for #282: pulldown-cmark reports the first tab-indented
+    /// nested item at the preceding newline.  The bullet span must land on the
+    /// item's own line, not inflate the parent line's continuation indent.
+    #[test]
+    fn tab_indented_nested_item_bullet_lands_on_own_line() {
+        let text = "- a\n\t- b\n";
+        let map = build_map(text, &make_theme(), true);
+        let parent = map.get(&0).expect("line 0 should have spans");
+        assert!(
+            parent.iter().all(|s| s.char_start == 0),
+            "parent line must only carry its own bullet, got {parent:?}"
+        );
+        let child = map.get(&1).expect("line 1 should have spans");
+        assert!(
+            child
+                .iter()
+                .any(|s| s.char_start == 1 && s.char_end == 2 && s.continuation_indent == 3),
+            "nested bullet must sit after the tab on line 1, got {child:?}"
+        );
+    }
+
     #[test]
     fn ordered_list_bullet_has_continuation_indent_3() {
         // "1. item": bullet at char 0, finds '.', bullet_end = 2, ci = 3

@@ -456,10 +456,11 @@ impl Widget for MarkdownView<'_> {
                         let chars_into_row = cursor_log_col.saturating_sub(char_start);
                         let col_in_row = display_cols_for_chars(row_str, chars_into_row)
                             .min(content_width.saturating_sub(1));
-                        cursor_buf_pos = Some((
-                            area.x + left_gutter + continuation_indent + col_in_row as u16,
-                            area.y + visual_row as u16,
-                        ));
+                        // Clamp: a stale or oversized indent must never place the
+                        // cursor past the buffer edge (ratatui panics on OOB index).
+                        let cx = (area.x + left_gutter + continuation_indent + col_in_row as u16)
+                            .min((area.x + area.width).saturating_sub(1));
+                        cursor_buf_pos = Some((cx, area.y + visual_row as u16));
                     }
                 }
 
@@ -553,6 +554,10 @@ impl Widget for MarkdownView<'_> {
                             {
                                 break;
                             }
+                            // Control characters (tab, CR, DEL, ESC, …) can arrive via
+                            // paste.  ratatui panics if one reaches a cell, so draw a
+                            // blank; width stays 1 to match the wrap/cursor math.
+                            let ch = if ch.is_control() { ' ' } else { ch };
                             buf[(x, y)].set_char(ch).set_style(span.style);
                             if cw == 2 {
                                 // Explicitly clear the second terminal column of the
@@ -2682,5 +2687,35 @@ mod tests {
                 "row {y} is past document end and must not be highlighted"
             );
         }
+    }
+
+    /// Pasted control characters (tab, DEL, ESC, …) must not panic ratatui's
+    /// `cell_width` check; they render as blanks.
+    #[test]
+    fn control_characters_render_as_blank_without_panic() {
+        use ratatui::buffer::Buffer;
+        use ratatui::layout::Rect;
+        use ratatui::widgets::Widget;
+
+        let area = Rect::new(0, 0, 20, 2);
+        let mut buf = Buffer::empty(area);
+        let theme = crate::config::Theme::default_theme();
+        let deco = DecorationMap::default();
+        let view = MarkdownView {
+            lines: &["a\tb\x7fc\x1bd".to_string()],
+            decoration_map: &deco,
+            scroll_top: 0,
+            cursor: (0, 0),
+            selection: None,
+            theme: &theme,
+            column_width: 20,
+            show_line_numbers: false,
+            search_matches: &[],
+            search_current: 0,
+            focus_mode_paragraph: None,
+        };
+        view.render(area, &mut buf);
+        let row: String = (0..9).map(|x| buf[(x, 0)].symbol().to_string()).collect();
+        assert_eq!(row.trim_end(), " a b c d");
     }
 }
