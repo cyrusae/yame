@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.2.1] — 2026-11-30
+
+### Fixed
+- Crash (`index outside of buffer`) when clicking after pasting a document containing tab-indented nested lists: the parser reported the first tab-indented nested item at the preceding newline, so its bullet and a line-length-sized continuation indent landed on the parent line and pushed the cursor past the screen edge. The bullet now lands on the item's own line, and the cursor cell is clamped to the buffer edge (#282)
+- Crash (`control character passed to cell_width`) when text containing control characters (tab, DEL, ESC, form feed, …) scrolled into view; they now render as blanks (#282)
+
 ## [1.2.0] — 2026-11-24
 
 ### Added
